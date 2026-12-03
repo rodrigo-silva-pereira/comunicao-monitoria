@@ -8,145 +8,119 @@ import {
   Lock,
   MapPin,
   MessageSquare,
-  UserPlus,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Disciplina, Material, Mensagem, PerfilSimulado } from "./types";
-import {
-  DISCIPLINAS_INICIAIS,
-  MATERIAIS_INICIAIS,
-  MENSAGENS_PRIVADAS_INICIAIS,
-  MENSAGENS_PUBLICAS_INICIAIS,
-} from "./mock-data";
-import { TopHeader } from "./_components/top-header";
-import { SidebarDisciplinas } from "./_components/sidebar-disciplinas";
-import { AbaChat } from "./_components/aba-chat";
-import { AbaMateriais } from "./_components/aba-materiais";
-import { ModalConfigSala } from "./_components/modal-config-monitoria";
+import { TopHeader } from "./top-header";
+import { SidebarDisciplinas } from "./sidebar-disciplinas";
+import { AbaChat } from "./aba-chat";
+import { AbaMateriais } from "./aba-materiais";
+import { ModalConfigSala } from "./modal-config-monitoria";
+import type {
+  Disciplina,
+  MaterialDidatico,
+  MonitorResumo,
+  TiposUsuario,
+} from "../types";
 
-export default function MonitoriasPage() {
-  const [perfil, setPerfil] = useState<PerfilSimulado>("DISCENTE");
+export interface UsuarioAtual {
+  id: string;
+  nome: string;
+  email?: string;
+  matricula?: string | null;
+  siape?: string | null;
+  curso?: string | null;
+  tipo_perfil: "DISCENTE" | "DOCENTE";
+  comprovante_validado: boolean;
+}
+
+interface MonitoriasClientProps {
+  usuarioAtual: UsuarioAtual;
+  monitoriasIniciais: Disciplina[];
+}
+
+export function MonitoriasClient({
+  usuarioAtual,
+  monitoriasIniciais,
+}: MonitoriasClientProps) {
   const [disciplinas, setDisciplinas] =
-    useState<Disciplina[]>(DISCIPLINAS_INICIAIS);
-  const [codigoAtivo, setCodigoAtivo] = useState<string>("DCC117");
+    useState<Disciplina[]>(monitoriasIniciais);
+  const [codigoAtivo, setCodigoAtivo] = useState<string>(
+    monitoriasIniciais[0]?.codigo ?? "",
+  );
   const [abaAtiva, setAbaAtiva] = useState<string>("chat");
-
-  const [mensagensPublicas, setMensagensPublicas] = useState(
-    MENSAGENS_PUBLICAS_INICIAIS,
-  );
-  const [mensagensPrivadas, setMensagensPrivadas] = useState(
-    MENSAGENS_PRIVADAS_INICIAIS,
-  );
-  const [materiais, setMateriais] = useState(MATERIAIS_INICIAIS);
-
-  const DOCENTE_SIMULADO = "Prof. Fabrício Martins Mendonça";
-
-  const disciplinasVisiveis =
-    perfil === "DOCENTE"
-      ? disciplinas.filter((d) => d.professor === DOCENTE_SIMULADO)
-      : disciplinas;
-    
-  const disciplinaAtual =
-    disciplinasVisiveis.find((d) => d.codigo === codigoAtivo) ||
-    disciplinasVisiveis[0]
-
-  const podeGerenciarSala =
-    perfil === "DOCENTE" ||
-    (perfil === "MONITOR" && disciplinaAtual.codigo === "DCC117");
-  const podeAcessarPrivado =
-    perfil === "DOCENTE" ||
-    (perfil === "MONITOR" && disciplinaAtual.codigo === "DCC117");
-
   const [menuDisciplinasMobile, setMenuDisciplinasMobile] = useState(false);
 
-  const getDadosAutorAtual = (): { nome: string; papel: Mensagem["papel"] } => {
-    if (perfil === "DOCENTE")
-      return { nome: disciplinaAtual.professor, papel: "Docente" };
-    if (perfil === "MONITOR")
-      return { nome: "Rodrigo da Silva", papel: "Monitor" };
-    return { nome: "Rodrigo da Silva", papel: "Discente" };
+  if (disciplinas.length === 0) {
+    return (
+      <div className="h-dvh flex flex-col bg-slate-100">
+        <TopHeader
+          usuarioAtual={usuarioAtual}
+          papelNaDisciplina={
+            usuarioAtual.tipo_perfil === "DOCENTE" ? "DOCENTE" : "DISCENTE"
+          }
+        />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-6 max-w-md text-center space-y-2">
+            <h2 className="text-base font-bold text-slate-900">
+              Nenhuma monitoria encontrada
+            </h2>
+            <p className="text-xs text-slate-600">
+              Você ainda não possui disciplinas com monitoria ativa vinculadas
+              ao seu perfil ({usuarioAtual.nome}).
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const handleAtualizarMateriais = (
+    codigoDisciplina: string,
+    novaLista: MaterialDidatico[],
+  ) => {
+    setDisciplinas((prev) =>
+      prev.map((d) =>
+        d.codigo === codigoDisciplina ? { ...d, materiais: novaLista } : d,
+      ),
+    );
   };
 
-  const handleChangePerfil = (novoPerfil: PerfilSimulado) => {
-    setPerfil(novoPerfil)
+  const disciplinaAtual =
+    disciplinas.find((d) => d.codigo === codigoAtivo) ?? disciplinas[0];
 
-    if (novoPerfil === "DOCENTE") {
-      const doDocente = disciplinas.filter((d) => d.professor === DOCENTE_SIMULADO)
-      if (doDocente.length > 0 && !doDocente.some((d) => d.codigo === codigoAtivo)) {
-        setCodigoAtivo(doDocente[0].codigo)
-      }
-    }
+  const nomesMonitores =
+    disciplinaAtual.monitoresLista && disciplinaAtual.monitoresLista.length > 0
+      ? disciplinaAtual.monitoresLista.map((m) => m.nome).join(", ")
+      : "Sem monitor vinculado";
 
-    if (novoPerfil === "DISCENTE" && abaAtiva === "privado") {
-      setAbaAtiva("chat")
-    }
-  }
+  const ehMonitorDestaDisciplina = (disciplinaAtual.monitoresLista ?? []).some(
+    (mon) => mon.id === usuarioAtual.id,
+  );
+
+  const papelEfetivo: TiposUsuario =
+    usuarioAtual.tipo_perfil === "DOCENTE"
+      ? "DOCENTE"
+      : ehMonitorDestaDisciplina
+        ? "MONITOR"
+        : "DISCENTE";
+
+  const podeGerenciarSala =
+    papelEfetivo === "DOCENTE" || papelEfetivo === "MONITOR";
 
   const handleSelectDisciplina = (codigo: string) => {
     setCodigoAtivo(codigo);
-    if (abaAtiva === "privado" && perfil === "MONITOR" && codigo !== "DCC117") {
+    const proxima = disciplinas.find((d) => d.codigo === codigo);
+    const monitorNaProxima = (proxima?.monitoresLista ?? []).some(
+      (mon) => mon.id === usuarioAtual.id,
+    );
+
+    if (
+      abaAtiva === "privado" &&
+      usuarioAtual.tipo_perfil !== "DOCENTE" &&
+      !monitorNaProxima
+    ) {
       setAbaAtiva("chat");
     }
-  };
-
-  const criarNovaMensagem = (texto: string): Mensagem => {
-    const autorInfo = getDadosAutorAtual();
-    return {
-      id: Date.now().toString(),
-      autor: autorInfo.nome,
-      papel: autorInfo.papel,
-      horario: "Agora",
-      texto,
-    };
-  };
-
-  const handleEnviarPublico = (texto: string) => {
-    const nova = criarNovaMensagem(texto);
-    setMensagensPublicas((prev) => ({
-      ...prev,
-      [disciplinaAtual.codigo]: [...(prev[disciplinaAtual.codigo] || []), nova],
-    }));
-  };
-
-  const handleEnviarPrivado = (texto: string) => {
-    const nova = criarNovaMensagem(texto);
-    setMensagensPrivadas((prev) => ({
-      ...prev,
-      [disciplinaAtual.codigo]: [...(prev[disciplinaAtual.codigo] || []), nova],
-    }));
-  };
-
-  const handlePublicarMaterial = ({
-    arquivo,
-    titulo,
-    descricao,
-  }: {
-    arquivo: File;
-    titulo: string;
-    descricao?: string;
-  }) => {
-    const autorInfo = getDadosAutorAtual();
-    const extensao = arquivo.name.split(".").pop()?.toUpperCase() || "ARQUIVO";
-    const tamanhoFormatado =
-      arquivo.size >= 1024 * 1024
-        ? `${(arquivo.size / (1024 * 1024)).toFixed(1)} MB`
-        : `${Math.max(1, Math.round(arquivo.size / 1024))} KB`;
-
-    const novo: Material = {
-      id: Date.now().toString(),
-      titulo,
-      descricao,
-      nomeArquivo: arquivo.name,
-      tipo: extensao,
-      tamanho: tamanhoFormatado,
-      data: "Agora",
-      autor: `${autorInfo.nome} (${autorInfo.papel})`,
-    };
-
-    setMateriais((prev) => ({
-      ...prev,
-      [disciplinaAtual.codigo]: [novo, ...(prev[disciplinaAtual.codigo] || [])],
-    }));
   };
 
   const handleAtualizarSessoes = (
@@ -160,37 +134,33 @@ export default function MonitoriasPage() {
     );
   };
 
-  const handleAtualizarMonitor = (
+  const handleAtualizarMonitores = (
     codigoDisciplina: string,
-    novoMonitor: string | null,
+    novaLista: MonitorResumo[],
   ) => {
     setDisciplinas((prev) =>
       prev.map((d) =>
-        d.codigo === codigoDisciplina ? { ...d, monitor: novoMonitor } : d,
+        d.codigo === codigoDisciplina ? { ...d, monitoresLista: novaLista } : d,
       ),
     );
   };
 
   return (
     <div className="h-dvh overflow-hidden flex flex-col bg-slate-100">
-      <TopHeader
-        perfil={perfil}
-        onChangePerfil={handleChangePerfil}
-        nomeDocenteAtual={disciplinaAtual.professor}
-      />
+      <TopHeader usuarioAtual={usuarioAtual} papelNaDisciplina={papelEfetivo} />
 
       <div className="flex-1 min-h-0 flex flex-col md:flex-row max-w-7xl w-full mx-auto overflow-hidden">
         <SidebarDisciplinas
-          disciplinas={disciplinasVisiveis}
+          disciplinas={disciplinas}
           codigoAtivo={disciplinaAtual.codigo}
-          perfil={perfil}
+          papelNaDisciplina={papelEfetivo}
+          usuarioAtualId={usuarioAtual.id}
           abertaMobile={menuDisciplinasMobile}
           onCloseMobile={() => setMenuDisciplinasMobile(false)}
           onSelectDisciplina={handleSelectDisciplina}
         />
 
         <main className="flex-1 min-h-0 flex flex-col bg-slate-50 min-w-0">
-          {/* Cabeçalho */}
           <div className="bg-white border-b border-slate-200 px-4 py-3 md:px-6 md:py-4 space-y-2 md:space-y-3 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
@@ -200,7 +170,7 @@ export default function MonitoriasPage() {
                   className="md:pointer-events-none flex items-center gap-1.5 text-left group cursor-pointer md:cursor-default max-w-full"
                 >
                   <h1 className="text-base sm:text-lg md:text-xl font-bold text-slate-900 truncate group-hover:text-red-800 md:group-hover:text-slate-900 transition-colors">
-                    {disciplinaAtual.codigo} {disciplinaAtual.turma} — {disciplinaAtual.nome}
+                    {disciplinaAtual.codigo} — {disciplinaAtual.nome}
                   </h1>
                   <span className="md:hidden inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 text-slate-700 shrink-0">
                     <ChevronDown className="w-4 h-4" />
@@ -208,15 +178,16 @@ export default function MonitoriasPage() {
                 </button>
 
                 <p className="hidden md:block text-xs text-slate-600 mt-1">
-                  <span className="font-medium">{disciplinaAtual.professor}</span> •{" "}
-                  <span>Aula: {disciplinaAtual.horariosAula}</span>
+                  <span className="font-medium">
+                    Docente Coordenador: {disciplinaAtual.docente}
+                  </span>
                 </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {disciplinaAtual.monitor ? (
+                {nomesMonitores ? (
                   <span className="text-xs text-amber-900 py-1 px-2.5 hidden sm:inline">
-                    Monitor(a): {disciplinaAtual.monitor}
+                    Monitor(a): {nomesMonitores}
                   </span>
                 ) : (
                   <span className="text-xs text-slate-500 py-1 px-2.5 hidden sm:inline">
@@ -227,9 +198,9 @@ export default function MonitoriasPage() {
                 {podeGerenciarSala && (
                   <ModalConfigSala
                     disciplina={disciplinaAtual}
-                    perfil={perfil}
+                    perfil={papelEfetivo}
                     onAtualizarSessoes={handleAtualizarSessoes}
-                    onAtualizarMonitor={handleAtualizarMonitor}
+                    onAtualizarMonitores={handleAtualizarMonitores}
                   />
                 )}
               </div>
@@ -254,13 +225,12 @@ export default function MonitoriasPage() {
                 ))
               ) : (
                 <span className="text-slate-400 italic">
-                  Nenhum horário cadastrado para esta disciplina ainda.
+                  Nenhum horário cadastrado para esta disciplina.
                 </span>
               )}
             </div>
           </div>
 
-          {/* Abas Conectadas */}
           <Tabs
             value={abaAtiva}
             onValueChange={setAbaAtiva}
@@ -270,7 +240,7 @@ export default function MonitoriasPage() {
               <TabsList className="w-full h-11 p-0 bg-slate-100 border-b border-slate-200 rounded-none flex items-stretch justify-start shrink-0">
                 <TabsTrigger
                   value="chat"
-                  className="flex-1 sm:flex-none sm:px-6 h-full rounded-none  border-r gap-2 text-xs font-semibold text-slate-600 transition-colors cursor-pointer data-[state=active]:bg-red-800 data-[state=active]:text-white data-[state=active]:shadow-none"
+                  className="flex-1 sm:flex-none sm:px-6 h-full rounded-none border-r gap-2 text-xs font-semibold text-slate-600 transition-colors cursor-pointer data-[state=active]:bg-red-800 data-[state=active]:text-white data-[state=active]:shadow-none"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   Chat
@@ -281,10 +251,10 @@ export default function MonitoriasPage() {
                   className="flex-1 sm:flex-none sm:px-6 h-full rounded-none border-r gap-2 text-xs font-semibold text-slate-600 transition-colors cursor-pointer data-[state=active]:bg-red-800 data-[state=active]:text-white data-[state=active]:shadow-none"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
-                  Materiais ({(materiais[disciplinaAtual.codigo] || []).length})
+                  Materiais ({(disciplinaAtual.materiais ?? []).length})
                 </TabsTrigger>
 
-                {podeAcessarPrivado && (
+                {podeGerenciarSala && (
                   <TabsTrigger
                     value="privado"
                     className="flex-1 sm:flex-none sm:px-6 h-full rounded-none border-r gap-2 text-xs font-semibold text-red-800 transition-colors cursor-pointer data-[state=active]:bg-red-800 data-[state=active]:text-white data-[state=active]:shadow-none"
@@ -300,10 +270,12 @@ export default function MonitoriasPage() {
                 className="flex-1 min-h-0 flex flex-col m-0 bg-white focus-visible:outline-none"
               >
                 <AbaChat
-                  mensagens={mensagensPublicas[disciplinaAtual.codigo] || []}
+                  canalId={disciplinaAtual.canais?.PUBLICO ?? null}
+                  idsMonitores={(disciplinaAtual.monitoresLista ?? []).map(
+                    (m) => m.id,
+                  )}
                   placeholder={`Enviar mensagem pública em ${disciplinaAtual.codigo}...`}
-                  emptyMessage="Nenhuma dúvida enviada ainda. Seja o primeiro a perguntar!"
-                  onEnviarMensagem={handleEnviarPublico}
+                  emptyMessage="Nenhuma dúvida enviada. Seja o primeiro a perguntar!"
                 />
               </TabsContent>
 
@@ -312,24 +284,28 @@ export default function MonitoriasPage() {
                 className="flex-1 min-h-0 flex flex-col m-0 bg-white focus-visible:outline-none"
               >
                 <AbaMateriais
-                  materiais={materiais[disciplinaAtual.codigo] || []}
+                  monitoriaId={disciplinaAtual.id}
+                  materiais={disciplinaAtual.materiais ?? []}
                   podeGerenciarSala={podeGerenciarSala}
-                  perfil={perfil}
-                  onPublicarMaterial={handlePublicarMaterial}
+                  onAtualizarMateriais={(novaLista) =>
+                    handleAtualizarMateriais(disciplinaAtual.codigo, novaLista)
+                  }
                 />
               </TabsContent>
 
-              {podeAcessarPrivado && (
+              {podeGerenciarSala && (
                 <TabsContent
                   value="privado"
                   className="flex-1 min-h-0 flex flex-col m-0 bg-white focus-visible:outline-none"
                 >
                   <AbaChat
-                    mensagens={mensagensPrivadas[disciplinaAtual.codigo] || []}
-                    placeholder="Mensagem privada entre Docente e Monitor..."
-                    emptyMessage="Nenhuma mensagem privada neste canal ainda."
+                    canalId={disciplinaAtual.canais?.PRIVADO ?? null}
+                    idsMonitores={(disciplinaAtual.monitoresLista ?? []).map(
+                      (m) => m.id,
+                    )}
                     isPrivado
-                    onEnviarMensagem={handleEnviarPrivado}
+                    placeholder="Mensagem privada entre Docente e Monitor..."
+                    emptyMessage="Nenhuma mensagem privada neste canal."
                   />
                 </TabsContent>
               )}
